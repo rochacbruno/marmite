@@ -2,7 +2,7 @@
 date: 2026-09-29
 title: Marmite 0.4.3 Release Notes
 slug: marmite-0-4-3-release-notes
-stream: draft
+pinned: true
 tags: [release-notes, marmite]
 ---
 
@@ -17,6 +17,24 @@ access from other machines on your network.
 
 The CLI help and server startup message now explicitly identify the built-in
 server as development-only, not for production deployments.
+
+### Drafts excluded from the sitemap
+
+Draft posts and draft stream URLs could appear in `sitemap.xml`. The sitemap
+now excludes draft posts, draft stream pages (including pagination), and draft
+feed URLs.
+
+### Drafts excluded from series pages and navigation
+
+Draft posts could appear on series pages and in the previous/next navigation
+of published posts in the same series. Series listings and series navigation
+now exclude posts with `stream: draft`.
+
+### HTML entities decoded only once
+
+Escaped HTML entities could be decoded twice when processing Mermaid source
+and wikilink titles. Marmite now decodes `&amp;` last, so `&amp;lt;` correctly
+becomes `&lt;` instead of `<`, preserving the intended literal text.
 
 ## Changes
 
@@ -36,3 +54,13 @@ Homebrew, Docker) are now the first installation method, the manual download
 documents verification against the published `SHA256SUMS`, and the script
 installer is documented as a download-then-verify flow (fetch the script, diff
 it against the repository copy, review, then run).
+
+### Dependency and build maintenance
+
+Updated dependencies, including Tera 2.4 and Arborium 2.18.2, and bumped the
+development Rust toolchain to 1.100.0. Removed the unused `lazy_static`
+dependency and addressed Clippy pedantic warnings.
+
+GitHub Pages deployment now runs in a separate CI job after the site artifact
+is uploaded, fixing deployment failures caused by the artifact not yet being
+available. GitHub Actions dependencies were also updated.
