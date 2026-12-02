@@ -592,6 +592,7 @@ pub(crate) fn build_site_with_config(
     );
 
     discover_translations(&mut site_data, &content_folder);
+    resolve_content_markdown_links(&mut site_data);
     rebuild_stream_index(&mut site_data);
     build_language_index(&mut site_data);
 
@@ -826,6 +827,7 @@ pub fn generate(
             );
 
             discover_translations(&mut site_data, &content_folder);
+            resolve_content_markdown_links(&mut site_data);
 
             // Rebuild stream and language indexes after discover_translations may have changed them
             rebuild_stream_index(&mut site_data);
@@ -1570,6 +1572,46 @@ pub(crate) fn collect_content(
             .languages
             .entry(lang.clone())
             .or_insert_with(|| crate::config::LanguageConfig { display_name: lang });
+    }
+}
+
+/// Resolve links after translation discovery has assigned the final output slugs.
+fn resolve_content_markdown_links(site_data: &mut Data) {
+    let source_slugs = site_data
+        .posts
+        .iter()
+        .chain(&site_data.pages)
+        .filter_map(|content| {
+            let path = content.source_path.as_ref()?.canonicalize().ok()?;
+            Some((path, content.slug.clone()))
+        })
+        .collect();
+    let grouped = [
+        &mut site_data.tag,
+        &mut site_data.author,
+        &mut site_data.archive,
+        &mut site_data.series,
+        &mut site_data.stream,
+        &mut site_data.language,
+    ];
+    for content in site_data
+        .posts
+        .iter_mut()
+        .chain(&mut site_data.pages)
+        .chain(
+            grouped
+                .into_iter()
+                .flat_map(|group| group.map.values_mut().flatten()),
+        )
+    {
+        if let Some(source) = &content.source_path {
+            content.html =
+                crate::parser::resolve_markdown_links(&content.html, source, &source_slugs);
+            if let Some(toc) = &mut content.toc {
+                *toc = crate::parser::resolve_markdown_links(toc, source, &source_slugs);
+            }
+            content.links_to = crate::parser::get_links_to(&content.html);
+        }
     }
 }
 

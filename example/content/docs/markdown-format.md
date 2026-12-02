@@ -257,6 +257,28 @@ https://github.com/rochacbruno/marmite
 <fake@example.com>
 ```
 
+### Links to Markdown source files
+
+In posts and pages, relative links to other content files automatically point to
+their generated HTML pages:
+
+```markdown
+[Another page](another_file.md)
+[Same folder](./another_file.md)
+[Parent folder](../about.md)
+[Nested guide](guides/getting-started.md#installation)
+```
+
+Paths are resolved relative to the Markdown file containing the link. Marmite uses
+the target's actual output slug, including custom `slug` or `title` frontmatter,
+date prefixes, and streams. Query strings, anchors, and link labels are preserved.
+Resolved links also participate in backlinks and internal link validation.
+
+This applies to files collected as site content. External URLs, root-relative URLs
+(such as `/downloads/source.md`), images, and code examples are not rewritten as
+content-file links. Links that do not match a content file keep the existing
+slug-based link behavior.
+
 ### Wikilinks 
 
 Wikilinks with display text use the `[[Display Text|target]]` syntax (default mode: `wikilinks_title_before_pipe`).

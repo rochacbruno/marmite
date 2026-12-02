@@ -183,13 +183,20 @@ impl Content {
             .markdown_parser
             .as_ref()
             .unwrap_or(&default_parser_options);
+        // Site content is resolved in a second pass after all slugs are known.
+        // Standalone content and layout fragments keep the existing link handling.
+        let render_html = if content_dir.is_some() && !is_fragment {
+            crate::parser::get_html_with_deferred_links
+        } else {
+            get_html_with_options
+        };
         let html = if is_fragment {
             let references_path = path.with_file_name("_references.md");
             let mut raw_markdown = raw_markdown.to_string();
             if path != references_path {
                 raw_markdown = append_references(&raw_markdown, &references_path);
             }
-            get_html_with_options(&raw_markdown, parser_options, highlighter)
+            render_html(&raw_markdown, parser_options, highlighter)
         } else if fragments.is_some() {
             let mut markdown_without_title = markdown_without_title.clone();
             if let Some(header) = fragments.and_then(|f| f.get("markdown_header")) {
@@ -201,9 +208,9 @@ impl Content {
             if let Some(references) = fragments.and_then(|f| f.get("references")) {
                 markdown_without_title.push_str(format!("\n\n{references}").as_str());
             }
-            get_html_with_options(&markdown_without_title, parser_options, highlighter)
+            render_html(&markdown_without_title, parser_options, highlighter)
         } else {
-            get_html_with_options(&markdown_without_title, parser_options, highlighter)
+            render_html(&markdown_without_title, parser_options, highlighter)
         };
 
         let html = if is_fragment {

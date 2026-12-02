@@ -43,8 +43,9 @@ pub fn get_links_to(html: &str) -> Option<Vec<String>> {
     for cap in re.captures_iter(html) {
         if let Some(m) = cap.get(1) {
             let href = m.as_str();
-            if !href.starts_with("http") {
-                let page = href.trim_start_matches("./").to_string();
+            if !href.starts_with("//") && Url::parse(href).is_err() {
+                let page = href.trim_start_matches("./").trim_start_matches('/');
+                let page = urldecode(page).unwrap_or_else(|_| page.into());
                 let heading = cap.get(2).map_or("", |h| h.as_str());
                 result.push(format!("{page}{heading}").to_string());
             }
@@ -146,6 +147,26 @@ pub fn get_html_with_options(
     parser_options: &ParserOptions,
     highlighter: Option<&MarmiteHighlighter>,
 ) -> String {
+    fix_internal_links(&render_markdown(markdown, parser_options, highlighter))
+}
+
+/// Keep source-file links intact until all content slugs are known.
+pub fn get_html_with_deferred_links(
+    markdown: &str,
+    parser_options: &ParserOptions,
+    highlighter: Option<&MarmiteHighlighter>,
+) -> String {
+    let rendered = render_markdown(markdown, parser_options, highlighter);
+    fix_internal_links_with(&rendered, |href| {
+        markdown_link_path(href).map(|_| href.to_string())
+    })
+}
+
+fn render_markdown(
+    markdown: &str,
+    parser_options: &ParserOptions,
+    highlighter: Option<&MarmiteHighlighter>,
+) -> String {
     let mut options = Options::default();
 
     // Apply configurable render options
@@ -182,33 +203,47 @@ pub fn get_html_with_options(
         parser_options.extension.wikilinks_title_after_pipe;
 
     // Apply syntax highlighting (or not)
-    let rendered = if let Some(hl) = highlighter {
+    if let Some(hl) = highlighter {
         let mut plugins = Plugins::default();
         plugins.render.codefence_syntax_highlighter = Some(hl);
         markdown_to_html_with_plugins(markdown, &options, &plugins)
     } else {
         markdown_to_html(markdown, &options)
-    };
-    fix_internal_links(&rendered)
+    }
 }
 
 /// Takes the html content, finds all the internal links and
 /// fixes them to point to the correct html file
 /// Also removes the .md|.html extension from the text of the link
 pub fn fix_internal_links(html: &str) -> String {
+    fix_internal_links_with(html, |_| None)
+}
+
+fn fix_internal_links_with(html: &str, resolve: impl Fn(&str) -> Option<String>) -> String {
     let re = Regex::new(re::CAPTURE_LINK_AND_TEXT_FROM_A_TAG)
         .expect("Fix internal links regex should compile");
     re.replace_all(html, |caps: &regex::Captures| {
         let link = caps.get(0).map_or("", |m| m.as_str());
         let href = caps.get(1).map_or("", |m| m.as_str());
         let text = caps.get(2).map_or("", |m| m.as_str());
+        if let Some(new_href) = resolve(href) {
+            // Replace only the attribute value, preserving quotes and link markup.
+            let mut result = link.to_string();
+            if let (Some(anchor), Some(value)) = (caps.get(0), caps.get(1)) {
+                result.replace_range(
+                    value.start() - anchor.start()..value.end() - anchor.start(),
+                    &new_href,
+                );
+            }
+            return result;
+        }
         let href_lower = href.to_lowercase();
         let is_media_file = MEDIA_EXTENSIONS.iter().any(|ext| href_lower.ends_with(ext));
 
         if link.contains("class=\"anchor\"")
             || link.contains("data-footnote-ref")
             || link.contains("footnote-backref")
-            || link.starts_with('/')
+            || href.starts_with('/')
             || href.starts_with('.')
             || is_media_file
         {
@@ -259,6 +294,61 @@ pub fn fix_internal_links(html: &str) -> String {
             .replace(&format!(">{text}</a>"), &format!(">{new_text}</a>"))
     })
     .to_string()
+}
+
+/// Return the path portion of a relative Markdown source link.
+fn markdown_link_path(href: &str) -> Option<&str> {
+    let path = href.split(['?', '#']).next()?;
+    if path.starts_with('/')
+        || Url::parse(href).is_ok()
+        || Path::new(path).extension().is_none_or(|ext| ext != "md")
+    {
+        return None;
+    }
+    Some(path)
+}
+
+/// Resolve source-file links relative to the containing Markdown file.
+pub fn resolve_markdown_links(
+    html: &str,
+    source: &Path,
+    slugs: &std::collections::HashMap<std::path::PathBuf, String>,
+) -> String {
+    let resolve = |href: &str| {
+        let path = markdown_link_path(href)?;
+        let decoded_entities = decode_html_entities(path);
+        let decoded = urldecode(&decoded_entities).ok()?;
+        let target = source
+            .parent()?
+            .join(decoded.as_ref())
+            .canonicalize()
+            .ok()?;
+        let slug = slugs.get(&target)?;
+        Some(format!(
+            "{}.html{}",
+            urlencoding::encode(slug),
+            &href[path.len()..]
+        ))
+    };
+    let re =
+        Regex::new(re::CAPTURE_HREF_FROM_A_TAG).expect("Markdown source link regex should compile");
+    let resolved = re.replace_all(html, |caps: &regex::Captures| {
+        let link = caps.get(0).expect("Matched anchor");
+        let href = caps.get(1).expect("Matched href");
+        let mut result = link.as_str().to_string();
+        if let Some(new_href) = resolve(href.as_str()) {
+            result.replace_range(
+                href.start() - link.start()..href.end() - link.start(),
+                &new_href,
+            );
+        }
+        result
+    });
+    // Only unresolved source links need the legacy slug-based fallback. Other
+    // links were already processed during Markdown rendering.
+    fix_internal_links_with(&resolved, |href| {
+        markdown_link_path(href).is_none().then(|| href.to_string())
+    })
 }
 
 /// Decode common HTML entities in text
