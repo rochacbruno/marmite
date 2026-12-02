@@ -68,6 +68,36 @@ fn test_get_links_to_with_no_internal_links() {
 }
 
 #[test]
+fn test_get_links_to_with_query_and_fragment() {
+    assert_eq!(
+        get_links_to(r#"<a href="another_file.html?view=full&amp;lang=en#details">link</a>"#),
+        Some(vec!["another_file#details".to_string()])
+    );
+}
+
+#[test]
+fn test_get_links_to_normalizes_local_urls_and_skips_external_urls() {
+    let html = r#"<a href="/raw%20space.html">local</a>
+        <a href="//example.com/external.html">external</a>
+        <a href="https://example.com/external.html">external</a>
+        <a href="ftp://example.com/external.html">external</a>"#;
+    assert_eq!(get_links_to(html), Some(vec!["raw space".to_string()]));
+}
+
+#[test]
+fn test_resolve_markdown_links_preserves_attributes_and_label() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let target = temp.path().join("another_file.md");
+    fs::write(&target, "# Target").unwrap();
+    let slugs = HashMap::from([(target.canonicalize().unwrap(), "actual-slug".to_string())]);
+    let html = "<a data-href='unrelated.md' href='./another_file.md#Details' title='Title'><em>File.md</em>\nlabel</a>";
+    assert_eq!(
+        resolve_markdown_links(html, &temp.path().join("source.md"), &slugs),
+        "<a data-href='unrelated.md' href='actual-slug.html#Details' title='Title'><em>File.md</em>\nlabel</a>"
+    );
+}
+
+#[test]
 fn test_get_links_to_with_mixed_links() {
     let html = r#"<a href="./test1.html">test1</a> <a href="test2.html">test2</a> <a href="http://example.com">example</a>"#;
     let expected = Some(vec!["test1".to_string(), "test2".to_string()]);
