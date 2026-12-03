@@ -1233,7 +1233,12 @@ fn _collect_back_links(contents: &mut [Content], other_contents: &[Content]) {
     }
     for i in 0..contents.len() {
         let slug = contents[i].slug.clone();
+        let is_draft = contents[i].stream.as_deref() == Some("draft");
         for other_content in other_contents {
+            // A draft must not show up on published content.
+            if !is_draft && other_content.stream.as_deref() == Some("draft") {
+                continue;
+            }
             if let Some(ref links_to) = other_content.links_to {
                 // if content and other_content has the same slug skip
                 if links_to.contains(&slug) && slug != other_content.slug {

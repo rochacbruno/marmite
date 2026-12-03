@@ -1795,3 +1795,33 @@ fn test_validate_media_links_subfolder_media() {
     let broken = validate_media_links(&data, &content_folder);
     assert!(broken.is_empty());
 }
+
+#[test]
+fn test_collect_back_links_skips_drafts_for_published_content() {
+    let mut site_data = Data::new("", Path::new("marmite.yaml"));
+    let published = ContentBuilder::new()
+        .title("Public One".to_string())
+        .slug("public-one".to_string())
+        .build();
+    let linking_post = ContentBuilder::new()
+        .title("Public Two".to_string())
+        .slug("public-two".to_string())
+        .links_to(vec!["public-one".to_string()])
+        .build();
+    let draft = ContentBuilder::new()
+        .title("Secret Plan".to_string())
+        .slug("draft-secret-plan".to_string())
+        .stream("draft".to_string())
+        .links_to(vec!["public-one".to_string()])
+        .build();
+    site_data.posts = vec![published, linking_post, draft];
+
+    collect_back_links(&mut site_data);
+
+    let back_links: Vec<&str> = site_data.posts[0]
+        .back_links
+        .iter()
+        .map(|content| content.slug.as_str())
+        .collect();
+    assert_eq!(back_links, vec!["public-two"]);
+}
