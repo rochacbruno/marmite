@@ -124,6 +124,71 @@ fn test_subfolder_file_overrides_folder_defaults() {
 }
 
 #[test]
+fn test_filename_date_and_stream_override_folder_defaults() {
+    let temp_dir = TempDir::new().unwrap();
+    let input_dir = temp_dir.path().join("input");
+    let output_dir = temp_dir.path().join("output");
+
+    fs::create_dir_all(input_dir.join("content").join("python")).unwrap();
+    fs::write(input_dir.join("marmite.yaml"), "name: Blog").unwrap();
+
+    fs::write(
+        input_dir
+            .join("content")
+            .join("python")
+            .join("frontmatter.yaml"),
+        "date: 2026-01-01\nstream: python\n",
+    )
+    .unwrap();
+
+    fs::write(
+        input_dir
+            .join("content")
+            .join("python")
+            .join("2026-03-05-generators.md"),
+        "# Generators\n\nGenerators body.\n",
+    )
+    .unwrap();
+
+    fs::write(
+        input_dir
+            .join("content")
+            .join("python")
+            .join("news-2026-05-01-release.md"),
+        "---\ntitle: Release\n---\nRelease notes.\n",
+    )
+    .unwrap();
+
+    let output = Command::new("cargo")
+        .args([
+            "run",
+            "--quiet",
+            "--",
+            input_dir.to_str().unwrap(),
+            output_dir.to_str().unwrap(),
+        ])
+        .output()
+        .expect("Failed to execute marmite");
+
+    assert!(
+        output.status.success(),
+        "Command failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let generators = fs::read_to_string(output_dir.join("python-generators.html")).unwrap();
+    assert!(
+        generators.contains("2026-03-05") && !generators.contains("2026-01-01"),
+        "date from the file name should win over the folder default"
+    );
+    assert!(
+        output_dir.join("news-release.html").exists(),
+        "stream from the file name should win over the folder default"
+    );
+    assert!(!output_dir.join("python-release.html").exists());
+}
+
+#[test]
 fn test_root_frontmatter_yaml() {
     let temp_dir = TempDir::new().unwrap();
     let input_dir = temp_dir.path().join("input");
