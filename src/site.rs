@@ -1573,20 +1573,20 @@ pub(crate) fn collect_content(
     }
 }
 
-#[allow(clippy::too_many_lines)]
+/// Re-group posts after `discover_translations` may have changed their slug,
+/// stream or language: the tag/author/archive/series/stream groups hold
+/// copies made when the content was first collected.
 fn rebuild_stream_index(site_data: &mut Data) {
-    let posts: Vec<_> = site_data.posts.clone();
+    let posts = std::mem::take(&mut site_data.posts);
+    site_data.tag = GroupedContent::new(Kind::Tag);
+    site_data.archive = GroupedContent::new(Kind::Archive);
+    site_data.author = GroupedContent::new(Kind::Author);
     site_data.stream = GroupedContent::new(Kind::Stream);
-    for post in &posts {
-        if let Some(stream) = &post.stream {
-            site_data
-                .stream
-                .entry(stream.clone())
-                .or_default()
-                .push(post.clone());
-        }
+    site_data.series = GroupedContent::new(Kind::Series);
+    for post in posts {
+        site_data.push_content(post);
     }
-    site_data.stream.sort_all();
+    site_data.sort_all();
 }
 
 pub fn build_language_index(site_data: &mut Data) {
