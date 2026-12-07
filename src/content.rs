@@ -154,7 +154,15 @@ impl Content {
             .and_then(|v| serde_yaml::to_value(v).ok());
 
         if let Some(defaults) = folder_defaults {
-            merge_frontmatter(defaults, &mut frontmatter);
+            // A date or stream in the file name wins over the folder defaults.
+            let mut defaults = defaults.clone();
+            if extract_date_from_filename(path).is_some() {
+                defaults.remove("date");
+            }
+            if get_stream_from_filename(path).is_some() {
+                defaults.remove("stream");
+            }
+            merge_frontmatter(&defaults, &mut frontmatter);
         }
 
         let merged_mermaid_config = merge_mermaid_configs(
