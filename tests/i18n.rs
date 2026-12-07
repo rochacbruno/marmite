@@ -826,3 +826,56 @@ fn test_languages_group_page_monolingual_site() {
         "languages.html should show the default language"
     );
 }
+
+#[test]
+fn test_subfolder_translations_linked_from_tag_and_archive_pages() {
+    let temp_dir = TempDir::new().unwrap();
+    let input_dir = temp_dir.path().join("input");
+    let output_dir = temp_dir.path().join("output");
+
+    fs::create_dir_all(input_dir.join("content").join("hello")).unwrap();
+    fs::write(
+        input_dir.join("marmite.yaml"),
+        "name: Test Blog\nlanguage: en\nlanguages:\n  en:\n    name: \"English\"\n  pt:\n    name: \"Portugues\"\n",
+    )
+    .unwrap();
+    fs::write(
+        input_dir.join("content").join("hello").join("hello.md"),
+        "---\ndate: 2024-01-01\ntitle: Hello\ntags: docs\n---\n# Hello\n",
+    )
+    .unwrap();
+    fs::write(
+        input_dir.join("content").join("hello").join("pt-ola.md"),
+        "---\ndate: 2024-01-01\ntitle: Ola\ntags: docs\n---\n# Ola\n",
+    )
+    .unwrap();
+
+    let output = Command::new("cargo")
+        .args([
+            "run",
+            "--quiet",
+            "--",
+            input_dir.to_str().unwrap(),
+            output_dir.to_str().unwrap(),
+        ])
+        .output()
+        .expect("Failed to execute marmite");
+    assert!(
+        output.status.success(),
+        "Command failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    assert!(output_dir.join("pt-ola.html").exists());
+    for page in ["tag-docs.html", "archive-2024.html"] {
+        let html = fs::read_to_string(output_dir.join(page)).unwrap();
+        assert!(
+            html.contains("pt-ola.html"),
+            "{page} should link the translated slug"
+        );
+        assert!(
+            !html.contains("\"/ola.html\""),
+            "{page} links the pre-translation slug"
+        );
+    }
+}
