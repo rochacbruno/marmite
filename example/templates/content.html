@@ -18,7 +18,7 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="{{site.name}}">
 {% if content.date %}
-<meta property="article:published_time" content="{{content.date | date(format=' %+')}}">
+<meta property="article:published_time" content="{{content.date | date(format='%+')}}">
 {% endif %}
 {% if site.url and content.authors %}
 <meta property="article:author" content="{{url_for(path='author-' ~ content.authors[0] ~ '.html', abs=true)}}">

@@ -116,6 +116,23 @@ fn test_example_site_date_filter() {
 }
 
 #[test]
+fn test_example_site_published_time_has_no_leading_space() {
+    let (temp_dir, _) = build_example_site();
+    let output_dir = temp_dir.path().join("output");
+
+    let page = fs::read_to_string(output_dir.join("getting-started.html")).unwrap();
+
+    // article:published_time must be a bare ISO 8601 value. The content.html
+    // template used date(format=' %+') with a stray leading space inside the
+    // format string, which leaked into the meta content and broke strict
+    // OG/Twitter/scrapers that parse the value as a timestamp.
+    assert!(
+        page.contains(r#"article:published_time" content="2024-10-24T21:05:12+00:00""#),
+        "article:published_time should render as bare ISO 8601 without leading whitespace"
+    );
+}
+
+#[test]
 fn test_example_site_striptags_filter() {
     let (temp_dir, _) = build_example_site();
     let output_dir = temp_dir.path().join("output");
