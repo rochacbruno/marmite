@@ -61,6 +61,11 @@ Updated dependencies, including Tera 2.4 and Arborium 2.18.2, and bumped the
 development Rust toolchain to 1.100.0. Removed the unused `lazy_static`
 dependency and addressed Clippy pedantic warnings.
 
+Theme archive extraction now uses `enclosed_name` from the upgraded `zip` 9.9
+crate, so downloaded theme zips are also safer: any entry whose path would
+escape the destination directory (`../` traversal, absolute paths, Windows
+drive prefixes) is skipped with a warning instead of being extracted.
+
 GitHub Pages deployment now runs in a separate CI job after the site artifact
 is uploaded, fixing deployment failures caused by the artifact not yet being
 available. GitHub Actions dependencies were also updated.

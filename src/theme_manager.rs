@@ -1,4 +1,4 @@
-use log::{error, info};
+use log::{error, info, warn};
 use serde::Deserialize;
 use std::fs;
 use std::io::{self, Write};
@@ -242,9 +242,16 @@ fn extract_zip(zip_path: &Path, dest_dir: &Path) -> Result<(), Box<dyn std::erro
 
     for i in 0..archive.len() {
         let mut file = archive.by_index(i)?;
-        let outpath = dest_dir.join(file.mangled_name());
+        // enclosed_name returns None for paths that would escape the
+        // destination directory, so this protects against path
+        // traversal (zip-slip) in downloaded theme archives.
+        let Some(rel_path) = file.enclosed_name() else {
+            warn!("Skipping unsafe path in theme archive: {:?}", file.name());
+            continue;
+        };
+        let outpath = dest_dir.join(rel_path);
 
-        if file.name().ends_with('/') {
+        if file.is_dir() {
             fs::create_dir_all(&outpath)?;
         } else {
             if let Some(p) = outpath.parent() {
