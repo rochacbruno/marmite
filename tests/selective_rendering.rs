@@ -18,12 +18,12 @@ fn create_site(dir: &Path) {
     fs::create_dir_all(dir.join("content")).unwrap();
     fs::write(
         dir.join("marmite.yaml"),
-        "name: Selective Test Site\ntagline: Testing selective rendering",
+        "name: Selective Test Site\ntagline: Testing selective rendering\nlanguage: pt\n",
     )
     .unwrap();
     fs::write(
         dir.join("content").join("first.md"),
-        "# First Page\n\nSee the [second page](second.md) for more.",
+        "# First Page\n\nSee the [second page](second.md) for more.\n\n```rust\nfn main() {}\n```\n",
     )
     .unwrap();
     fs::write(
@@ -31,6 +31,36 @@ fn create_site(dir: &Path) {
         "---\ntitle: Second Page\nslug: custom-slug\ntags: testing\n---\n\nSecond page content.",
     )
     .unwrap();
+}
+
+/// A standalone page must be openable on its own: inline CSS only,
+/// no stylesheets, scripts or static assets, no site header/menu/footer.
+fn assert_standalone(html: &str) {
+    assert!(html.contains("<style>"), "missing inline <style>");
+    assert!(
+        !html.contains("rel=\"stylesheet\""),
+        "must not link stylesheets"
+    );
+    assert!(!html.contains("<script"), "must not include scripts");
+    assert!(
+        !html.contains("static/"),
+        "must not reference static assets"
+    );
+    assert!(!html.contains("<nav"), "must not render a menu");
+    assert!(!html.contains("<header"), "must not render a header");
+    assert!(!html.contains("<footer"), "must not render a footer");
+}
+
+/// Only HTML files may be written: no static/, media/, favicon, robots...
+fn assert_only_html(dir: &Path, expected: &[&str]) {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .collect();
+    names.sort();
+    let mut expected: Vec<String> = expected.iter().map(ToString::to_string).collect();
+    expected.sort();
+    assert_eq!(names, expected);
 }
 
 #[test]
@@ -46,18 +76,14 @@ fn test_selective_single_file_to_folder() {
     );
     assert!(output.status.success());
 
-    // The page is rendered with the standard slug rules
+    // Exactly one self-contained HTML file, named by the standard slug rules
+    assert_only_html(&output_dir, &["first.html"]);
     let page = fs::read_to_string(output_dir.join("first.html")).unwrap();
     assert!(page.contains("First Page"));
-    assert!(page.contains("Selective Test Site"));
+    assert_standalone(&page);
 
-    // Theme/static assets are copied so the page is styled
-    assert!(output_dir.join("static").join("marmite.css").exists());
-
-    // Single file mode: no index.html, feeds or taxonomy pages
-    assert!(!output_dir.join("index.html").exists());
-    assert!(!output_dir.join("index.rss").exists());
-    assert!(!output_dir.join("tags.html").exists());
+    // Syntax highlighting CSS is inlined
+    assert!(page.contains("pre.marmite-code"));
 
     // Internal links are disabled: .md references stay intact
     assert!(page.contains("href=\"second.md\""));
@@ -68,7 +94,8 @@ fn test_selective_single_file_to_explicit_html_file() {
     let temp_dir = TempDir::new().unwrap();
     create_site(temp_dir.path());
     let input_file = temp_dir.path().join("content").join("first.md");
-    let output_file = temp_dir.path().join("rendered").join("custom-name.html");
+    let output_dir = temp_dir.path().join("rendered");
+    let output_file = output_dir.join("custom-name.html");
 
     let output = run_marmite(
         input_file.to_str().unwrap(),
@@ -76,17 +103,27 @@ fn test_selective_single_file_to_explicit_html_file() {
     );
     assert!(output.status.success());
 
-    // The page is written to the exact requested path
-    assert!(output_file.exists());
+    // The page is written to the exact requested path, nothing else
+    assert_only_html(&output_dir, &["custom-name.html"]);
     let page = fs::read_to_string(&output_file).unwrap();
     assert!(page.contains("First Page"));
-    // Assets are placed next to the file
-    assert!(output_file
-        .parent()
-        .unwrap()
-        .join("static")
-        .join("marmite.css")
-        .exists());
+    assert_standalone(&page);
+}
+
+#[test]
+fn test_selective_single_file_default_output_next_to_source() {
+    let temp_dir = TempDir::new().unwrap();
+    create_site(temp_dir.path());
+    let input_file = temp_dir.path().join("content").join("first.md");
+
+    let output = run_marmite(input_file.to_str().unwrap(), &[]);
+    assert!(output.status.success());
+
+    // Only first.html is added next to the sources
+    assert_only_html(
+        &temp_dir.path().join("content"),
+        &["first.html", "first.md", "second.md"],
+    );
 }
 
 #[test]
@@ -103,17 +140,23 @@ fn test_selective_multiple_files_with_index_listing() {
     );
     assert!(output.status.success());
 
-    // Both pages are rendered; frontmatter slug is respected
-    assert!(output_dir.join("first.html").exists());
-    assert!(output_dir.join("custom-slug.html").exists());
+    // One page per file (frontmatter slug respected) and a single index,
+    // no pagination pages and no assets
+    assert_only_html(
+        &output_dir,
+        &["custom-slug.html", "first.html", "index.html"],
+    );
 
-    // An index.html listing is generated from list.html
+    // The index is a standalone listing linking to the rendered pages
     let index = fs::read_to_string(output_dir.join("index.html")).unwrap();
-    assert!(index.contains("First Page"));
-    assert!(index.contains("Second Page"));
+    assert_standalone(&index);
+    assert!(index.contains("Selective Test Site"));
+    assert!(index.contains("href=\"first.html\""));
+    assert!(index.contains("href=\"custom-slug.html\""));
 
     // Links between the selected files are resolved to the generated slugs
     let page = fs::read_to_string(output_dir.join("first.html")).unwrap();
+    assert_standalone(&page);
     assert!(page.contains("href=\"custom-slug.html\""));
 }
 
@@ -133,7 +176,7 @@ fn test_selective_config_discovered_from_ancestor_folder() {
     let temp_dir = TempDir::new().unwrap();
     create_site(temp_dir.path());
     // The file lives in content/, the marmite.yaml in the root folder:
-    // marmite must walk up to find the config and use its name/tagline
+    // marmite must walk up to find the config (language: pt)
     let input_file = temp_dir.path().join("content").join("first.md");
     let output_dir = temp_dir.path().join("out");
 
@@ -144,8 +187,30 @@ fn test_selective_config_discovered_from_ancestor_folder() {
     assert!(output.status.success());
 
     let page = fs::read_to_string(output_dir.join("first.html")).unwrap();
-    assert!(page.contains("Selective Test Site"));
-    assert!(page.contains("Testing selective rendering"));
+    assert!(page.contains("<html lang=\"pt\">"));
+}
+
+#[test]
+fn test_selective_user_can_override_standalone_template() {
+    let temp_dir = TempDir::new().unwrap();
+    create_site(temp_dir.path());
+    fs::create_dir_all(temp_dir.path().join("templates")).unwrap();
+    fs::write(
+        temp_dir.path().join("templates").join("standalone.html"),
+        "<html><body>CUSTOM {{ content.title }}</body></html>",
+    )
+    .unwrap();
+    let input_file = temp_dir.path().join("content").join("first.md");
+    let output_dir = temp_dir.path().join("out");
+
+    let output = run_marmite(
+        input_file.to_str().unwrap(),
+        &[output_dir.to_str().unwrap()],
+    );
+    assert!(output.status.success());
+
+    let page = fs::read_to_string(output_dir.join("first.html")).unwrap();
+    assert!(page.contains("CUSTOM First Page"));
 }
 
 #[test]

@@ -11,13 +11,16 @@ tags: [release-notes, marmite]
 ### Selective rendering
 
 Marmite can now render only the markdown files passed on the command line
-instead of a whole content folder. A single file renders a standalone, fully
-styled page (theme, assets, fragments, syntax highlighting) with no index,
-feeds or taxonomies; internal links to other files keep their `.md` extension
-and related content is skipped. Passing multiple files (e.g. a shell glob)
-renders one page per file plus an `index.html` listing from `list.html`, and
-resolves links between the selected files. The `marmite.yaml` configuration is
-discovered by walking up the folder chain from the first file.
+instead of a whole content folder, producing **standalone HTML files**: each
+page is a single self-contained file with inline CSS (including syntax
+highlighting), no header, menu or footer, and no static assets to copy. It
+uses the new embedded `standalone.html` template, which can be overridden in
+`templates/`. A single file renders only that page; internal links to other
+files keep their `.md` extension and related content is skipped. Passing
+multiple files (e.g. a shell glob) renders one page per file plus a standalone
+`index.html` listing, and resolves links between the selected files. The
+`marmite.yaml` configuration is discovered by walking up the folder chain from
+the first file.
 
 ```console
 $ marmite content.md /path/to/content.html   # specific output file

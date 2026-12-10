@@ -6,7 +6,7 @@ marmite [OPTIONS] [INPUT]...
 
 Each positional `INPUT` is either an input folder containing markdown files, or one or more markdown files for selective rendering, optionally followed by an output path. The input folder is required for most commands, but optional for `--skill`, `--skill-install`, and `--skill-install-claude`. The output folder defaults to `INPUT_FOLDER/site`.
 
-Passing markdown files (`.md`) instead of a folder activates **selective rendering**: only those files are rendered, using the site theme, assets and fragments. A single file renders a standalone page (no index, feeds or taxonomies; `.md` links stay intact). Multiple files render one page each plus an `index.html` listing. The `marmite.yaml` is discovered by walking up the folder chain from the first file. `--serve` and `--watch` are not supported in selective mode.
+Passing markdown files (`.md`) instead of a folder activates **selective rendering**: only those files are rendered as standalone HTML (one self-contained file per page with inline CSS, no header/menu/footer, no static assets), using the embedded `standalone.html` template. A single file renders only that page (`.md` links stay intact). Multiple files render one page each plus a standalone `index.html` listing. The `marmite.yaml` is discovered by walking up the folder chain from the first file. `--serve` and `--watch` are not supported in selective mode.
 
 ## Commands
 

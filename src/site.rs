@@ -1132,12 +1132,15 @@ fn push_selective_content(site_data: &mut Data, content: Content) {
 /// Selective rendering: render only the markdown files given on the CLI
 /// instead of a whole content folder (issue #597).
 ///
-/// - A single file renders a standalone page with the site theme, assets
-///   and fragments. No index, feeds, taxonomies or link resolution are
-///   generated, and links to other markdown files are kept intact.
+/// Output is self-contained HTML only: pages use the embedded
+/// `standalone.html` template (overridable in `templates/`) with inline CSS,
+/// no header/menu/footer, and no static assets are copied.
+///
+/// - A single file renders one standalone page. No index, feeds, taxonomies
+///   or link resolution; links to other markdown files are kept intact.
 /// - Multiple files render one page each (slugs follow the normal rules)
-///   plus an `index.html` listing from the `list.html` template; links
-///   between the selected files are resolved.
+///   plus a standalone `index.html` listing; links between the selected
+///   files are resolved.
 #[allow(clippy::too_many_lines)]
 pub fn generate_selective(
     input_files: &[std::path::PathBuf],
@@ -1284,10 +1287,22 @@ pub fn generate_selective(
     };
 
     fs::create_dir_all(&output_dir)?;
-    let output_folder = Arc::new(output_dir.clone());
+
+    // Syntax highlighting CSS is inlined into the page instead of being
+    // written to `static/arborium.css`, keeping the output self-contained.
+    let highlight_cfg = site_data.site.code_highlight.clone().unwrap_or_default();
+    let standalone_css = if highlight_cfg.enabled {
+        highlight::generate_css(&highlight_cfg).unwrap_or_else(|e| {
+            error!("Failed to generate code-highlight CSS: {e}");
+            String::new()
+        })
+    } else {
+        String::new()
+    };
 
     // Global context: same variables as the full site render
     let mut global_context = Context::new();
+    global_context.insert("standalone_css", &standalone_css);
     global_context.insert("markdown_fragments", &fragments);
     global_context.insert("site_data", &site_data);
     global_context.insert("site", &site_data.site);
@@ -1304,7 +1319,7 @@ pub fn generate_selective(
         highlighter.as_deref(),
     );
 
-    // Render each selected file with the content.html template
+    // Render each selected file with the self-contained standalone.html template
     let processors = PostProcessors {
         shortcode_processor: shortcode_processor.as_ref(),
         site_data: Some(&site_data),
@@ -1326,7 +1341,7 @@ pub fn generate_selective(
             .clone()
             .unwrap_or_else(|| format!("{}.html", content.slug));
         render_html_with_shortcodes(
-            "content.html",
+            "standalone.html",
             &filename,
             &tera,
             &content_context,
@@ -1335,27 +1350,26 @@ pub fn generate_selective(
         )?;
     }
 
-    // Multiple files also get an index.html listing from list.html
+    // Multiple files also get a single (non-paginated) index.html listing
     if selected.len() > 1 {
-        handle_list_page(
-            &global_context,
-            "",
-            &selected,
-            &site_data,
+        let mut list_context = global_context.clone();
+        list_context.insert("title", "");
+        list_context.insert("content_list", &selected);
+        list_context.insert("current_page", "index.html");
+        render_html(
+            "standalone.html",
+            "index.html",
             &tera,
+            &list_context,
             &output_dir,
-            "index",
         )?;
     }
 
-    // Theme and static assets are copied so the rendered pages are styled
-    handle_static_artifacts(&input_folder, &site_data, &output_folder, &content_folder);
-
     let end_time = start_time.elapsed().as_secs_f64();
     info!(
-        "Generated {} page(s) at: {}/",
+        "Generated {} standalone page(s) at: {}/",
         selected.len(),
-        output_folder.display()
+        output_dir.display()
     );
     debug!("Selective render in {end_time:.2}s");
     Ok(())

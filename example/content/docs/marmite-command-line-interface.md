@@ -162,10 +162,11 @@ Site generated at: /var/www/myblog
 ### Selective Rendering
 
 Instead of a whole content folder, marmite can render only the markdown files
-given on the command line, using the same theme, templates, static assets and
-syntax highlighting of a regular site.
+given on the command line as **standalone HTML files**: a single
+self-contained file per page, with inline CSS (including syntax highlighting),
+no header, menu or footer, and no static assets to carry around.
 
-Render a single file (no `index.html`, feeds or taxonomy pages are generated):
+Render a single file (only the `.html` file is written):
 
 ```console
 $ marmite /path/to/content.md /path/to/content.html   # specific output file
@@ -176,12 +177,12 @@ $ marmite /path/to/content.md                          # next to the source file
 In single page mode internal links are disabled, links to other markdown files
 keep their `.md` extension, and related content, backlinks and next/previous
 navigation are skipped. The `marmite.yaml` configuration is discovered by
-walking up the folder chain, and fragment files (`_hero.md`,
-`_references.md`, ...) from the surrounding content folder keep working.
+walking up the folder chain, and content fragments (`_references.md`,
+`_markdown_header.md`, `_markdown_footer.md`) keep working.
 
-Rendering multiple files (the shell expands the glob) also generates an
-`index.html` listing of all pages using the `list.html` template, and links
-between the selected files are resolved to their generated HTML slugs:
+Rendering multiple files (the shell expands the glob) also generates a
+standalone `index.html` listing all pages, and links between the selected
+files are resolved to their generated HTML files:
 
 ```console
 $ marmite notes/*_daily.md /path/to/output
