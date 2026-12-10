@@ -305,3 +305,57 @@ fn test_update_config_theme_no_existing_config() {
     // This might succeed or fail depending on environment, both are acceptable
     // The important thing is it doesn't panic
 }
+
+#[test]
+fn test_extract_zip() {
+    let temp_dir = TempDir::new().unwrap();
+    let zip_path = temp_dir.path().join("theme.zip");
+
+    // Build a zip archive containing a normal theme structure
+    let file = fs::File::create(&zip_path).unwrap();
+    let mut writer = zip::ZipWriter::new(file);
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    writer.add_directory("theme/templates", options).unwrap();
+    writer.start_file("theme/theme.json", options).unwrap();
+    writer.write_all(b"{\"name\": \"test\"}").unwrap();
+    writer.finish().unwrap();
+
+    let dest_dir = temp_dir.path().join("extracted");
+    fs::create_dir_all(&dest_dir).unwrap();
+    extract_zip(&zip_path, &dest_dir).unwrap();
+
+    let theme_json = fs::read_to_string(dest_dir.join("theme/theme.json")).unwrap();
+    assert!(theme_json.contains("test"));
+}
+
+#[test]
+fn test_extract_zip_skips_unsafe_paths() {
+    let temp_dir = TempDir::new().unwrap();
+    zip_extract_slip_fixture(temp_dir.path()).unwrap();
+
+    // The safe entry is extracted, the escaping entry is skipped
+    let dest_dir = temp_dir.path().join("extracted");
+    assert!(dest_dir.join("theme/theme.json").exists());
+    assert!(!temp_dir.path().join("evil.txt").exists());
+    assert!(!dest_dir.join("evil.txt").exists());
+}
+
+/// Builds a zip containing an entry whose path escapes the destination
+/// directory (`../evil.txt`) to verify extraction is zip-slip safe.
+fn zip_extract_slip_fixture(base: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let zip_path = base.join("malicious.zip");
+    let file = fs::File::create(&zip_path)?;
+    let mut writer = zip::ZipWriter::new(file);
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    writer.start_file("theme/theme.json", options)?;
+    writer.write_all(b"{}")?;
+    writer.start_file("../evil.txt", options)?;
+    writer.write_all(b"evil")?;
+    writer.finish()?;
+    let dest_dir = base.join("extracted");
+    fs::create_dir_all(&dest_dir)?;
+    extract_zip(&zip_path, &dest_dir)?;
+    Ok(())
+}
