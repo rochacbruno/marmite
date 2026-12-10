@@ -86,6 +86,33 @@ marmite <folder> atproto auth                # Authenticate with your PDS
 marmite <folder> atproto publish             # Publish posts to standard.site PDS
 ```
 
+## Workflow: Selective Rendering
+
+Render only specific markdown files to self-contained standalone HTML instead of building a whole site:
+
+```bash
+# Single file to a specific output file
+marmite content.md /path/to/content.html
+
+# Single file into a folder (renders <slug>.html)
+marmite content.md /path/to/
+
+# Single file, rendered next to its source
+marmite content.md
+
+# Multiple files (shell expands the glob): one page each + index.html listing
+marmite notes/*_daily.md /path/to/output
+```
+
+Behavior:
+- Output is HTML only: each page is one self-contained file with inline CSS (including syntax highlighting), no header/menu/footer, no JavaScript and no `static/` folder
+- Pages use the embedded `standalone.html` template; override it with `templates/standalone.html`
+- The `marmite.yaml` is discovered by walking up the folder chain from the first file; content fragments (`_references.md`, `_markdown_header.md`, `_markdown_footer.md`) keep working
+- Single file mode: only the page is written; `.md` links stay intact; related content disabled
+- Multiple files: slug rules apply (`slug` frontmatter, title or filename), a standalone `index.html` listing is added, and links between the selected files are resolved
+- Media referenced by the markdown is not copied (relative paths are kept); math pages load MathJax from a CDN
+- `--serve` and `--watch` are not supported in selective mode
+
 ## Workflow: Start a New Project
 
 ```bash
@@ -387,6 +414,7 @@ This creates a `templates/` directory with all template files. The key templates
 | `content.html` | Single post/page view |
 | `list.html` | Content listings (index, tag pages, etc.) |
 | `group.html` | Grouped content (tags overview, streams overview) |
+| `standalone.html` | Self-contained page for selective rendering (inline CSS, no header/menu) |
 
 Template blocks in `base.html`:
 - `{% block seo %}` - Open Graph and meta tags

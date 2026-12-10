@@ -21,6 +21,9 @@ $ marmite input_folder output_folder
 Site generated at output_folder
 ```
 
+It is also possible to render only selected markdown files instead of a whole
+content folder, see [[#Selective Rendering]].
+
 > Check `marmite --help` for a complete list.
 
 Besides this basic usage Marmite comes with other useful arguments.
@@ -154,6 +157,38 @@ Site generated at: /var/www/myblog
 ```
 
 > It is possible to [[#Override Configuration]] during site generation, for example, passing `--pagination 5` to change how many posts to list per page.
+
+
+### Selective Rendering
+
+Instead of a whole content folder, marmite can render only the markdown files
+given on the command line as **standalone HTML files**: a single
+self-contained file per page, with inline CSS (including syntax highlighting),
+no header, menu or footer, and no static assets to carry around.
+
+Render a single file (only the `.html` file is written):
+
+```console
+$ marmite /path/to/content.md /path/to/content.html   # specific output file
+$ marmite /path/to/content.md /path/to/               # output folder
+$ marmite /path/to/content.md                          # next to the source file
+```
+
+In single page mode internal links are disabled, links to other markdown files
+keep their `.md` extension, and related content, backlinks and next/previous
+navigation are skipped. The `marmite.yaml` configuration is discovered by
+walking up the folder chain, and content fragments (`_references.md`,
+`_markdown_header.md`, `_markdown_footer.md`) keep working.
+
+Rendering multiple files (the shell expands the glob) also generates a
+standalone `index.html` listing all pages, and links between the selected
+files are resolved to their generated HTML files:
+
+```console
+$ marmite notes/*_daily.md /path/to/output
+```
+
+Read the [[selective-rendering]] guide for the complete details.
 
 
 ### Rebuild when content changes
@@ -579,15 +614,21 @@ Both flags can be combined to set up all agents in one command.
 $ marmite --help
 Marmite is the easiest static site generator.
 
-Usage: marmite [OPTIONS] [INPUT_FOLDER] [OUTPUT_FOLDER] [COMMAND]
+Usage: marmite [OPTIONS] [INPUT]... [COMMAND]
 
 Commands:
   atproto  Manage atproto / standard.site integration
   help     Print this message or the help of the given subcommand(s)
 
 Arguments:
-  [INPUT_FOLDER]   Input folder containing markdown files
-  [OUTPUT_FOLDER]  Output folder to generate the site [default: `input_folder/site`]
+  [INPUT]...
+          Input folder containing markdown files, or one or more markdown files to render selectively, optionally followed by an output path.
+
+          Rendering a site from a folder: marmite <INPUT_FOLDER> [OUTPUT_FOLDER]
+
+          Selective rendering (single file, no site features): marmite <FILE.md> [OUTPUT.<html>|OUTPUT_DIR]
+
+          Selective rendering (multiple files, adds an index.html listing): marmite <FILE1.md> <FILE2.md> ... [OUTPUT_DIR]
 
 Options:
   -v, --verbose...

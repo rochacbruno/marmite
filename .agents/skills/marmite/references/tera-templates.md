@@ -31,6 +31,7 @@ Run `marmite <folder> --init-templates` to export the default templates for cust
 | `base_feeds.html` | RSS/JSON feed template |
 | `sitemap.xml` | Sitemap template |
 | `custom_index.html` | Custom homepage (overrides default list view) |
+| `standalone.html` | Self-contained page used by selective rendering (`marmite file.md [output]`) |
 
 ## Template Blocks
 
@@ -139,6 +140,22 @@ Available in `group.html`:
 | `kind` | String | Group type: `tag`, `author`, `archive`, `stream`, `series` |
 
 Use the `group()` function to get grouped content within the template.
+
+## Standalone Page Variables
+
+Available in `standalone.html`, the template used by selective rendering
+(`marmite file.md [output]`). It must produce a self-contained page: keep CSS
+inline and avoid references to `static/` assets, which are not copied.
+
+| Variable | Type | Description |
+|----------|------|-------------|
+| `content` | Object | The page being rendered (undefined on the index listing) |
+| `content_list` | Array | All rendered pages (only on the `index.html` listing of multi-file renders) |
+| `title` | String | Page title (empty on the index listing) |
+| `standalone_css` | String | Syntax highlighting CSS to inline in a `<style>` tag (empty if disabled) |
+| `site`, `language` | | Same as the global variables |
+
+Use `{% if content is defined %}` to distinguish a page from the index listing.
 
 ## Custom Tera Functions
 

@@ -68,12 +68,88 @@ fn determine_verbosity(args: &cli::Cli) -> u8 {
     verbose
 }
 
-fn get_config_path(input_folder: &Path, config: &str) -> PathBuf {
+pub(crate) fn get_config_path(input_folder: &Path, config: &str) -> PathBuf {
     if config.starts_with('.') || config.starts_with('/') {
         PathBuf::new().join(config)
     } else {
         input_folder.join(config)
     }
+}
+
+/// How the positional `INPUT` paths were interpreted by [`parse_input_paths`]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum InputPaths {
+    /// Full site generation from a folder
+    Site {
+        /// Input folder containing the site content
+        input: PathBuf,
+        /// Optional output folder [default: `input/site`]
+        output: Option<PathBuf>,
+    },
+    /// Selective rendering of one or more markdown files
+    Selective {
+        /// The markdown files to render
+        files: Vec<PathBuf>,
+        /// Optional output target: a `.html` file (single file mode) or a folder
+        target: Option<PathBuf>,
+    },
+}
+
+/// Check whether a path looks like a markdown file (by extension)
+pub(crate) fn is_markdown_path(path: &Path) -> bool {
+    path.extension().and_then(|ext| ext.to_str()) == Some("md")
+}
+
+/// Interpret the positional INPUT paths:
+///
+/// - First path is a folder (or anything that is not a `.md` file) → site mode:
+///   `marmite <INPUT_FOLDER> [OUTPUT_FOLDER]`
+/// - First path ends with `.md` → selective rendering mode:
+///   `marmite <FILE.md>... [OUTPUT]`
+///
+/// In selective mode, consecutive leading `.md` paths are the files to render
+/// and an optional trailing path is the output target (a `.html` file when a
+/// single file is given, or a folder otherwise).
+pub(crate) fn parse_input_paths(paths: &[PathBuf]) -> Result<InputPaths, String> {
+    let first = paths
+        .first()
+        .ok_or("Input folder is required. Usage: marmite <INPUT_FOLDER> [OUTPUT_FOLDER]")?;
+
+    if !is_markdown_path(first) {
+        return match paths.len() {
+            1 => Ok(InputPaths::Site {
+                input: first.clone(),
+                output: None,
+            }),
+            2 => Ok(InputPaths::Site {
+                input: first.clone(),
+                output: Some(paths[1].clone()),
+            }),
+            _ => {
+                Err("Too many arguments. Usage: marmite <INPUT_FOLDER> [OUTPUT_FOLDER]".to_string())
+            }
+        };
+    }
+
+    let mut files: Vec<PathBuf> = Vec::new();
+    let mut target: Option<PathBuf> = None;
+    for path in paths {
+        if target.is_some() {
+            return Err("Too many arguments. Usage: marmite <FILE.md>... [OUTPUT]".to_string());
+        }
+        if is_markdown_path(path) {
+            if !path.is_file() {
+                return Err(format!("Input file does not exist: {}", path.display()));
+            }
+            files.push(path.clone());
+        } else {
+            target = Some(path.clone());
+        }
+    }
+    if files.is_empty() {
+        return Err("No markdown files to render".to_string());
+    }
+    Ok(InputPaths::Selective { files, target })
 }
 
 #[allow(clippy::too_many_lines)]
@@ -108,8 +184,9 @@ fn run_cli(args: cli::Cli) -> Result<(), Box<dyn std::error::Error>> {
 
     if args.skill_install || args.skill_install_claude {
         let target = args
-            .input_folder
-            .clone()
+            .input_paths
+            .first()
+            .cloned()
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
         if args.skill_install {
             embedded::install_skills_to_agents(&target);
@@ -120,10 +197,27 @@ fn run_cli(args: cli::Cli) -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let input_folder_path = args
-        .input_folder
-        .ok_or("Input folder is required. Usage: marmite <INPUT_FOLDER> [OUTPUT_FOLDER]")?;
-    let input_folder = Arc::new(input_folder_path);
+    let input_paths = parse_input_paths(&args.input_paths)?;
+
+    // Selective rendering: one or more markdown files given on the CLI,
+    // otherwise full site generation from a folder
+    let (input, output) = match input_paths {
+        InputPaths::Selective { files, target } => {
+            if args.watch || args.serve {
+                return Err(
+                    "--watch and --serve are not supported when rendering markdown files directly"
+                        .into(),
+                );
+            }
+            if let Err(e) = site::generate_selective(&files, target.as_deref(), &cloned_args) {
+                error!("Failed to render markdown file(s): {e}");
+                std::process::exit(1);
+            }
+            return Ok(());
+        }
+        InputPaths::Site { input, output } => (input, output),
+    };
+    let input_folder = Arc::new(input);
     let config_path = Arc::new(get_config_path(&input_folder, &args.config));
 
     if args.init_site {
@@ -184,7 +278,7 @@ fn run_cli(args: cli::Cli) -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let output_folder = Arc::new(args.output_folder.unwrap_or(input_folder.join("site")));
+    let output_folder = Arc::new(output.unwrap_or_else(|| input_folder.join("site")));
     if let Err(e) = site::generate(
         &config_path,
         &input_folder,
@@ -269,8 +363,9 @@ fn handle_workspace_mode(
     }
 
     let output_folder = cli_args
-        .output_folder
-        .clone()
+        .input_paths
+        .get(1)
+        .cloned()
         .unwrap_or_else(|| input_folder.join("site"));
 
     workspace::run_workspace(

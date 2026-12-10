@@ -69,6 +69,7 @@ $ marmite myblog --serve
 
 ### Features
 
+- [Selective Rendering](https://marmite.blog/selective-rendering.html): Render a single markdown file or a subset of files to self-contained standalone HTML (inline CSS, no static assets) without building a whole site
 - [Image Optimization and Resizing](https://marmite.blog/image-optimization-and-resizing.html): Automatic image resizing with parallel processing and incremental builds
 - [Image Gallery](https://marmite.blog/image-gallery.html): Create and display image galleries with automatic thumbnail generation
 - [Shortcodes Guide](https://marmite.blog/shortcodes-guide.html): Using shortcodes to add dynamic content to posts and pages

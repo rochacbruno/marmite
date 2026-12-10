@@ -2,8 +2,7 @@ use super::*;
 
 fn create_test_cli(overrides: impl FnOnce(&mut cli::Cli)) -> cli::Cli {
     let mut args = cli::Cli {
-        input_folder: Some(PathBuf::from("test")),
-        output_folder: None,
+        input_paths: vec![PathBuf::from("test")],
         verbose: 0,
         watch: false,
         serve: false,
@@ -140,7 +139,7 @@ fn test_get_config_path_dot_relative() {
 #[test]
 fn test_run_cli_nonexistent_folder() {
     let args = create_test_cli(|args| {
-        args.input_folder = Some(PathBuf::from("/nonexistent/folder"));
+        args.input_paths = vec![PathBuf::from("/nonexistent/folder")];
     });
 
     let result = run_cli(args);
@@ -149,4 +148,84 @@ fn test_run_cli_nonexistent_folder() {
         .unwrap_err()
         .to_string()
         .contains("Input folder does not exist"));
+}
+
+#[test]
+fn test_parse_input_paths_folder_only() {
+    let result = parse_input_paths(&[PathBuf::from("example")]).unwrap();
+    assert_eq!(
+        result,
+        InputPaths::Site {
+            input: PathBuf::from("example"),
+            output: None
+        }
+    );
+}
+
+#[test]
+fn test_parse_input_paths_folder_with_output() {
+    let result = parse_input_paths(&[PathBuf::from("example"), PathBuf::from("out")]).unwrap();
+    assert_eq!(
+        result,
+        InputPaths::Site {
+            input: PathBuf::from("example"),
+            output: Some(PathBuf::from("out"))
+        }
+    );
+}
+
+#[test]
+fn test_parse_input_paths_too_many_folder_args() {
+    let result = parse_input_paths(&[
+        PathBuf::from("example"),
+        PathBuf::from("out"),
+        PathBuf::from("extra"),
+    ]);
+    assert!(result.unwrap_err().contains("Too many arguments"));
+}
+
+#[test]
+fn test_parse_input_paths_empty() {
+    let result = parse_input_paths(&[]);
+    assert!(result
+        .unwrap_err()
+        .to_string()
+        .contains("Input folder is required"));
+}
+
+#[test]
+fn test_parse_input_paths_single_markdown_file() {
+    let file = PathBuf::from("example/content/docs/markdown-format.md");
+    let result = parse_input_paths(&[file.clone()]).unwrap();
+    assert_eq!(
+        result,
+        InputPaths::Selective {
+            files: vec![file],
+            target: None
+        }
+    );
+}
+
+#[test]
+fn test_parse_input_paths_markdown_files_with_folder_target() {
+    let file1 = PathBuf::from("example/content/docs/markdown-format.md");
+    let file2 = PathBuf::from("example/content/docs/configuration-reference.md");
+    let target = PathBuf::from("/tmp/whatever");
+    let result = parse_input_paths(&[file1.clone(), file2.clone(), target.clone()]).unwrap();
+    assert_eq!(
+        result,
+        InputPaths::Selective {
+            files: vec![file1, file2],
+            target: Some(target)
+        }
+    );
+}
+
+#[test]
+fn test_parse_input_paths_rejects_missing_markdown_file() {
+    let result = parse_input_paths(&[PathBuf::from("does-not-exist.md")]);
+    assert!(result
+        .unwrap_err()
+        .to_string()
+        .contains("Input file does not exist"));
 }

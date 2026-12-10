@@ -242,8 +242,7 @@ fn test_merge_site_config_override() {
 
 fn test_cli() -> crate::cli::Cli {
     crate::cli::Cli {
-        input_folder: Some(std::path::PathBuf::from("test")),
-        output_folder: None,
+        input_paths: vec![std::path::PathBuf::from("test")],
         verbose: 0,
         watch: false,
         serve: false,

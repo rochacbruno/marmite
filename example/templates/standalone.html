@@ -1,0 +1,156 @@
+{#-
+  Standalone template used by selective rendering (`marmite file.md [output]`).
+
+  Produces a single self-contained HTML file: all CSS is inline, there is no
+  header, menu, footer or JavaScript, and no static assets are referenced.
+  Override it by creating `templates/standalone.html` in your project.
+
+  Variables: `content` (single page) or `content_list` (index listing),
+  `title`, `site`, `language`, `standalone_css` (inline syntax highlight CSS).
+-#}
+<!DOCTYPE html>
+<html lang="{{ language }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="generator" content="Marmite">
+    {% if content is defined %}
+    <title>{{ content.title }}</title>
+    {% if content.description %}
+    <meta name="description" content="{{ content.description | striptags | replace(from='"', to='') }}">
+    {% endif %}
+    {% else %}
+    <title>{% if title %}{{ title }}{% else %}{{ site.name }}{% endif %}</title>
+    {% endif %}
+    <style>
+        :root {
+            --sa-bg: #ffffff;
+            --sa-fg: #1f2328;
+            --sa-muted: #59636e;
+            --sa-border: #d1d9e0;
+            --sa-link: #0969da;
+            --sa-code-bg: #f6f8fa;
+            --sa-note: #0969da;
+            --sa-tip: #1a7f37;
+            --sa-important: #8250df;
+            --sa-warning: #9a6700;
+            --sa-caution: #cf222e;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --sa-bg: #0d1117;
+                --sa-fg: #e6edf3;
+                --sa-muted: #9198a1;
+                --sa-border: #3d444d;
+                --sa-link: #4493f8;
+                --sa-code-bg: #151b23;
+                --sa-note: #4493f8;
+                --sa-tip: #3fb950;
+                --sa-important: #ab7df8;
+                --sa-warning: #d29922;
+                --sa-caution: #f85149;
+            }
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: var(--sa-bg);
+            color: var(--sa-fg);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            font-size: 1.0625rem;
+            line-height: 1.65;
+        }
+        main { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1rem 4rem; }
+        h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 2rem 0 1rem; }
+        h1 { font-size: 2.1rem; margin-top: 0; }
+        h2 { font-size: 1.6rem; padding-bottom: .3rem; border-bottom: 1px solid var(--sa-border); }
+        a { color: var(--sa-link); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        a.anchor { margin-left: .3rem; }
+        h1:hover > a.anchor::before, h2:hover > a.anchor::before, h3:hover > a.anchor::before,
+        h4:hover > a.anchor::before, h5:hover > a.anchor::before, h6:hover > a.anchor::before {
+            content: "#";
+            color: var(--sa-muted);
+        }
+        img, video, svg { max-width: 100%; height: auto; }
+        figure { margin: 1.5rem 0; }
+        figcaption { color: var(--sa-muted); font-size: .9rem; text-align: center; }
+        hr { border: 0; border-top: 1px solid var(--sa-border); margin: 2rem 0; }
+        blockquote { margin: 1rem 0; padding: 0 1rem; color: var(--sa-muted); border-left: 4px solid var(--sa-border); }
+        code, kbd, samp, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: .9em; }
+        :not(pre) > code { background: var(--sa-code-bg); padding: .15em .35em; border-radius: 4px; }
+        pre { background: var(--sa-code-bg); padding: 1rem; border: 1px solid var(--sa-border); border-radius: 6px; overflow-x: auto; line-height: 1.45; }
+        table { border-collapse: collapse; display: block; overflow-x: auto; margin: 1rem 0; }
+        th, td { border: 1px solid var(--sa-border); padding: .4rem .75rem; }
+        th { background: var(--sa-code-bg); }
+        ul.contains-task-list, li:has(> input[type="checkbox"]) { list-style: none; }
+        .spoiler { transition: color .3s; }
+        .spoiler:not(:hover) { color: transparent; background: var(--sa-muted); border-radius: 3px; }
+        .markdown-alert { margin: 1rem 0; padding: .5rem 1rem; border-left: 4px solid var(--sa-note); }
+        .markdown-alert-title { font-weight: 600; margin: .25rem 0; }
+        .markdown-alert-note { border-color: var(--sa-note); } .markdown-alert-note .markdown-alert-title { color: var(--sa-note); }
+        .markdown-alert-tip { border-color: var(--sa-tip); } .markdown-alert-tip .markdown-alert-title { color: var(--sa-tip); }
+        .markdown-alert-important { border-color: var(--sa-important); } .markdown-alert-important .markdown-alert-title { color: var(--sa-important); }
+        .markdown-alert-warning { border-color: var(--sa-warning); } .markdown-alert-warning .markdown-alert-title { color: var(--sa-warning); }
+        .markdown-alert-caution { border-color: var(--sa-caution); } .markdown-alert-caution .markdown-alert-title { color: var(--sa-caution); }
+        .footnotes { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--sa-border); font-size: .9rem; color: var(--sa-muted); }
+        .meta { color: var(--sa-muted); font-size: .9rem; margin: -.5rem 0 1.5rem; }
+        .meta span + span::before { content: " · "; }
+        .toc { margin: 0 0 2rem; padding: .75rem 1rem; border: 1px solid var(--sa-border); border-radius: 6px; }
+        .toc summary { cursor: pointer; font-weight: 600; }
+        .listing { list-style: none; padding: 0; }
+        .listing li { padding: 1rem 0; border-bottom: 1px solid var(--sa-border); }
+        .listing a { font-size: 1.2rem; font-weight: 600; }
+        .listing p { margin: .25rem 0 0; color: var(--sa-muted); }
+        {{ standalone_css }}
+    </style>
+    {% if content is defined and content?.extra?.math %}
+    <script>window.MathJax = {tex: {inlineMath: [['$','$'], ['\\(','\\)']]}};</script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-svg.js" async></script>
+    {% endif %}
+</head>
+<body>
+<main>
+{% if content is defined %}
+    <article>
+        {% if content.html is not starting_with(pat="<h1") %}
+        <h1>{{ content.title }}</h1>
+        {% endif %}
+        {% if content.date or content.authors or content.tags %}
+        <p class="meta">
+            {% if content.date %}<span><time datetime="{{ content.date | date(format='%+') }}">{{ content.date | default_date_format }}</time></span>{% endif %}
+            {% if content.authors %}<span>{{ content.authors | join(sep=", ") }}</span>{% endif %}
+            {% if content.tags %}<span>{{ content.tags | join(sep=", ") }}</span>{% endif %}
+        </p>
+        {% endif %}
+        {% if content.toc %}
+        <details class="toc">
+            <summary>Contents</summary>
+            {{ content.toc }}
+        </details>
+        {% endif %}
+        {{ content.html }}
+    </article>
+    {% if content?.extra?.mermaid and not site.native_mermaid_render %}
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+    <script>
+        mermaid.initialize({ startOnLoad: false, theme: '{{ content?.extra?.mermaid_theme | default(value="default") }}' });
+        mermaid.init(undefined, document.querySelectorAll('.language-mermaid'));
+    </script>
+    {% endif %}
+{% else %}
+    <h1>{% if title %}{{ title }}{% else %}{{ site.name }}{% endif %}</h1>
+    <ul class="listing">
+        {% for item in content_list %}
+        <li>
+            <a href="{{ item.slug }}.html">{{ item.title }}</a>
+            {% if item.date %}<p class="meta"><time datetime="{{ item.date | date(format='%+') }}">{{ item.date | default_date_format }}</time></p>{% endif %}
+            {% if item.description %}<p>{{ item.description }}</p>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+{% endif %}
+</main>
+</body>
+</html>
