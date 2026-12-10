@@ -10,10 +10,11 @@ pub const MATCH_HTML_OR_TEMPLATE_TAGS: &str = r"<[^>]*>|\{\{[^}]*\}\}|\{%[^%]*%\
 /// Used for stripping HTML from text content
 pub const MATCH_HTML_TAGS: &str = r"<[^>]*>";
 
-/// Matches href attributes in HTML that point to .html files with optional anchors
+/// Matches href attributes pointing to .html files with optional queries and anchors
 /// Captures: 1) the file path without .html, 2) optional anchor (#section)
 /// Used for converting markdown links to HTML links
-pub const CAPTURE_SLUG_ANCHOR_FROM_HREF: &str = r#"href=['\"]([^'\"]+)\.html(#[^'\"]+)?['\"]"#;
+pub const CAPTURE_SLUG_ANCHOR_FROM_HREF: &str =
+    r##"href=['\"]([^'\"?#]+)\.html(?:\?[^'\"#]*)?(#[^'\"]+)?['\"]"##;
 
 /// Matches HTML heading tags (h1-h6) with optional id attribute
 /// Captures: 1) heading level, 2) optional id from the h tag, 3) heading inner HTML
@@ -30,7 +31,11 @@ pub const MATCH_COMRAK_HEADING_ANCHOR: &str =
 /// Captures: 1) href attribute value, 2) link text
 /// Used for extracting links from HTML content
 pub const CAPTURE_LINK_AND_TEXT_FROM_A_TAG: &str =
-    r#"<a[^>]*href=['\"]([^'\"]+)['\"][^>]*>(.*?)</a>"#;
+    r#"(?s)<a\b[^>]*\shref=['\"]([^'\"]+)['\"][^>]*>(.*?)</a>"#;
+
+/// Matches an anchor's opening tag through its href; captures the attribute value.
+/// Used to resolve source links without consuming their label or nested markup.
+pub const CAPTURE_HREF_FROM_A_TAG: &str = r#"<a\b[^>]*\shref=['\"]([^'\"]+)['\"]"#;
 
 /// Matches img tags to extract src attributes
 /// Captures: 1) the src attribute value
