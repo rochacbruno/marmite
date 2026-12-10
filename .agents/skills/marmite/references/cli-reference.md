@@ -1,10 +1,12 @@
 # Marmite CLI Reference
 
 ```
-marmite [OPTIONS] [INPUT_FOLDER] [OUTPUT_FOLDER]
+marmite [OPTIONS] [INPUT]...
 ```
 
-`INPUT_FOLDER` is the directory containing markdown files. Required for most commands, but optional for `--skill`, `--skill-install`, and `--skill-install-claude`. `OUTPUT_FOLDER` defaults to `INPUT_FOLDER/site`.
+Each positional `INPUT` is either an input folder containing markdown files, or one or more markdown files for selective rendering, optionally followed by an output path. The input folder is required for most commands, but optional for `--skill`, `--skill-install`, and `--skill-install-claude`. The output folder defaults to `INPUT_FOLDER/site`.
+
+Passing markdown files (`.md`) instead of a folder activates **selective rendering**: only those files are rendered, using the site theme, assets and fragments. A single file renders a standalone page (no index, feeds or taxonomies; `.md` links stay intact). Multiple files render one page each plus an `index.html` listing. The `marmite.yaml` is discovered by walking up the folder chain from the first file. `--serve` and `--watch` are not supported in selective mode.
 
 ## Commands
 
@@ -28,6 +30,22 @@ marmite <input> --serve --watch
 
 # Custom server address
 marmite <input> --serve --bind 127.0.0.1:3000
+```
+
+### Selective Rendering
+
+```bash
+# Render a single file to a specific output file
+marmite <file.md> <output.html>
+
+# Render a single file into a folder (outputs <slug>.html)
+marmite <file.md> <output_folder>/
+
+# Render a single file next to its source (no target given)
+marmite <file.md>
+
+# Render multiple files plus an index.html listing (glob expanded by the shell)
+marmite <folder>/*_foo.md <output_folder>
 ```
 
 ### Project Initialization

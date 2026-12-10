@@ -35,12 +35,19 @@ pub enum CliSubcommand {
 #[derive(Parser, Debug, Clone)]
 #[command(version, about, long_about = None)]
 pub struct Cli {
-    /// Input folder containing markdown files
-    pub input_folder: Option<PathBuf>,
-
-    /// Output folder to generate the site
-    /// [default: `input_folder/site`]
-    pub output_folder: Option<PathBuf>,
+    /// Input folder containing markdown files, or one or more markdown
+    /// files to render selectively, optionally followed by an output path.
+    ///
+    /// Rendering a site from a folder:
+    ///   marmite `<INPUT_FOLDER>` `[OUTPUT_FOLDER]`
+    ///
+    /// Selective rendering (single file, no site features):
+    ///   marmite `<FILE.md>` `[OUTPUT.<html>|OUTPUT_DIR]`
+    ///
+    /// Selective rendering (multiple files, adds an index.html listing):
+    ///   marmite `<FILE1.md>` `<FILE2.md>` ... `[OUTPUT_DIR]`
+    #[arg(value_name = "INPUT", num_args = 1..)]
+    pub input_paths: Vec<PathBuf>,
 
     /// Verbosity level (0-4)
     /// [default: 0 warn]

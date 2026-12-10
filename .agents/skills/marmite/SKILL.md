@@ -86,6 +86,31 @@ marmite <folder> atproto auth                # Authenticate with your PDS
 marmite <folder> atproto publish             # Publish posts to standard.site PDS
 ```
 
+## Workflow: Selective Rendering
+
+Render only specific markdown files with the site theme instead of building a whole site:
+
+```bash
+# Single file to a specific output file
+marmite content.md /path/to/content.html
+
+# Single file into a folder (renders <slug>.html)
+marmite content.md /path/to/
+
+# Single file, rendered next to its source
+marmite content.md
+
+# Multiple files (shell expands the glob): one page each + index.html listing
+marmite notes/*_daily.md /path/to/output
+```
+
+Behavior:
+- Uses the same theme, templates, static assets, fragments and syntax highlighting as a regular site
+- The `marmite.yaml` is discovered by walking up the folder chain from the first file
+- Single file mode: no `index.html`, feeds, taxonomies or sitemap; `.md` links stay intact; related content disabled
+- Multiple files: slug rules apply (`slug` frontmatter, title or filename) and links between the selected files are resolved
+- `--serve` and `--watch` are not supported in selective mode
+
 ## Workflow: Start a New Project
 
 ```bash

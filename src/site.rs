@@ -1058,6 +1058,309 @@ pub fn generate(
     Ok(())
 }
 
+/// Resolve the input folder for selective rendering:
+/// the nearest ancestor of the first input file that contains the config
+/// file, falling back to the file's own directory.
+fn resolve_selective_input_folder(first_file: &Path, config: &str) -> std::path::PathBuf {
+    let parent = first_file
+        .parent()
+        .map_or_else(|| std::path::PathBuf::from("."), Path::to_path_buf);
+    let start = fs::canonicalize(&parent).unwrap_or(parent);
+    let mut dir = start.clone();
+    loop {
+        if dir.join(config).is_file() {
+            return dir;
+        }
+        if !dir.pop() {
+            break;
+        }
+    }
+    start
+}
+
+/// Collect selected content into posts/pages and populate the taxonomy maps
+/// that templates index by key (`site_data.tag.map[...]` etc).
+/// Unlike `Data::push_content` this also indexes undated contents' tags,
+/// so the related-content block in `content.html` never hits a missing key
+/// when rendering a standalone page.
+fn push_selective_content(site_data: &mut Data, content: Content) {
+    for tag in content.tags.clone() {
+        let tag_slug = crate::slugify::slugify(&tag);
+        site_data
+            .tag
+            .entry(tag_slug.clone())
+            .or_default()
+            .push(content.clone());
+        // Backward compatibility: also store under the original tag name
+        if tag != tag_slug {
+            site_data.tag.entry(tag).or_default().push(content.clone());
+        }
+    }
+    if let Some(series) = content.series.clone() {
+        site_data
+            .series
+            .entry(series)
+            .or_default()
+            .push(content.clone());
+    }
+    for username in content.authors.clone() {
+        site_data
+            .author
+            .entry(username)
+            .or_default()
+            .push(content.clone());
+    }
+    if let Some(stream) = content.stream.clone() {
+        site_data
+            .stream
+            .entry(stream)
+            .or_default()
+            .push(content.clone());
+    }
+    if let Some(date) = content.date {
+        site_data
+            .archive
+            .entry(date.year().to_string())
+            .or_default()
+            .push(content.clone());
+        site_data.posts.push(content);
+    } else {
+        site_data.pages.push(content);
+    }
+}
+
+/// Selective rendering: render only the markdown files given on the CLI
+/// instead of a whole content folder (issue #597).
+///
+/// - A single file renders a standalone page with the site theme, assets
+///   and fragments. No index, feeds, taxonomies or link resolution are
+///   generated, and links to other markdown files are kept intact.
+/// - Multiple files render one page each (slugs follow the normal rules)
+///   plus an `index.html` listing from the `list.html` template; links
+///   between the selected files are resolved.
+#[allow(clippy::too_many_lines)]
+pub fn generate_selective(
+    input_files: &[std::path::PathBuf],
+    output_target: Option<&Path>,
+    cli_args: &Arc<crate::cli::Cli>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let start_time = std::time::Instant::now();
+    let first_file = input_files.first().ok_or("No markdown files to render")?;
+
+    // The input folder (config, templates, static, fragments) is resolved
+    // from the first file's ancestors so `content/file.md` picks up the
+    // `marmite.yaml` on the folder root.
+    let input_folder = resolve_selective_input_folder(first_file, &cli_args.config);
+    let config_path = crate::get_config_path(&input_folder, &cli_args.config);
+
+    let mut site_data = Data::from_file(&config_path);
+    site_data.site.override_from_cli_args(cli_args);
+
+    let content_folder = get_content_folder(&site_data.site, &input_folder);
+
+    // Fragments and folder-level frontmatter defaults keep working:
+    // they are collected from the resolved content folder.
+    let fragments = collect_content_fragments(&content_folder);
+    let folder_defaults = load_folder_frontmatter(&content_folder);
+    let highlighter = build_code_highlighter(&site_data.site);
+
+    for file in input_files {
+        let path = fs::canonicalize(file).unwrap_or_else(|_| file.clone());
+        let file_name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        if file_name.starts_with('_') {
+            warn!("Skipping fragment file (not rendered standalone): {file_name}");
+            continue;
+        }
+        let defaults = {
+            let mut dir = path.parent();
+            loop {
+                match dir {
+                    Some(d) if d.starts_with(content_folder.as_path()) => {
+                        if let Some(fm) = folder_defaults.get(d) {
+                            break Some(fm);
+                        }
+                        dir = d.parent();
+                    }
+                    _ => break None,
+                }
+            }
+        };
+        let modified_time = fs::metadata(&path).ok().and_then(|m| {
+            m.modified().ok().map(|t| {
+                let secs = t
+                    .duration_since(std::time::SystemTime::UNIX_EPOCH)
+                    .unwrap_or_else(|e| {
+                        error!("Failed to get duration since UNIX_EPOCH: {e}");
+                        std::time::Duration::ZERO
+                    })
+                    .as_secs();
+                i64::try_from(secs).unwrap_or(i64::MAX)
+            })
+        });
+        match Content::from_markdown(
+            &path,
+            Some(&fragments),
+            &site_data.site,
+            modified_time,
+            highlighter.as_deref(),
+            defaults,
+            Some(&content_folder),
+        ) {
+            // Collected into posts/pages and taxonomy maps; related content
+            // and backlinks stay off, links are not resolved site-wide.
+            Ok(content) => push_selective_content(&mut site_data, content),
+            Err(e) => {
+                error!("Failed to process content: {}", path.display());
+                return Err(e.into());
+            }
+        }
+    }
+
+    if site_data.posts.is_empty() && site_data.pages.is_empty() {
+        return Err("No content generated from the given files".into());
+    }
+
+    // Resolve links between the selected files only when rendering multiple
+    // files; single-page rendering keeps `.md` references intact.
+    if input_files.len() > 1 {
+        resolve_content_markdown_links(&mut site_data);
+    }
+
+    site_data.sort_all();
+    detect_slug_collision(&site_data);
+
+    // Render order and listing: same ordering as stream pages,
+    // pinned first, then newest to oldest
+    let mut selected: Vec<Content> = site_data
+        .posts
+        .iter()
+        .chain(&site_data.pages)
+        .cloned()
+        .collect();
+    selected.sort_by(|a, b| {
+        if a.pinned && !b.pinned {
+            std::cmp::Ordering::Less
+        } else if !a.pinned && b.pinned {
+            std::cmp::Ordering::Greater
+        } else {
+            b.date.cmp(&a.date)
+        }
+    });
+
+    // Resolve the output location:
+    // - an explicit `.html` target (single file) renders to that exact file
+    // - a folder target (or the default) receives `{slug}.html` files
+    let single = selected.len() == 1;
+    let output_target = output_target.map(Path::to_path_buf);
+    let (output_dir, output_file) = match output_target {
+        Some(target) if single && target.extension().and_then(|e| e.to_str()) == Some("html") => (
+            target
+                .parent()
+                .map_or_else(|| std::path::PathBuf::from("."), Path::to_path_buf),
+            target
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string()),
+        ),
+        Some(target) => {
+            if target.is_file() {
+                return Err(format!(
+                    "Output target '{}' must be a folder when rendering multiple files",
+                    target.display()
+                )
+                .into());
+            }
+            (target, None)
+        }
+        None if single => (
+            first_file
+                .parent()
+                .map_or_else(|| std::path::PathBuf::from("."), Path::to_path_buf),
+            None,
+        ),
+        None => (input_folder.join("site"), None),
+    };
+
+    fs::create_dir_all(&output_dir)?;
+    let output_folder = Arc::new(output_dir.clone());
+
+    // Global context: same variables as the full site render
+    let mut global_context = Context::new();
+    global_context.insert("markdown_fragments", &fragments);
+    global_context.insert("site_data", &site_data);
+    global_context.insert("site", &site_data.site);
+    global_context.insert("menu", &site_data.site.menu);
+    global_context.insert("language", &site_data.site.language);
+    global_context.insert("languages", &site_data.site.languages);
+
+    let (tera, shortcode_processor) = initialize_tera(&input_folder, &site_data, None, "");
+    collect_global_fragments(
+        &content_folder,
+        &mut global_context,
+        &tera,
+        &site_data.site,
+        highlighter.as_deref(),
+    );
+
+    // Render each selected file with the content.html template
+    let processors = PostProcessors {
+        shortcode_processor: shortcode_processor.as_ref(),
+        site_data: Some(&site_data),
+        highlighter: highlighter.as_deref(),
+        cross_site_data: None,
+    };
+    for content in &selected {
+        let mut content_context = global_context.clone();
+        content_context.insert("title", &content.title);
+        content_context.insert("content", content);
+        content_context.insert("current_page", &format!("{}.html", content.slug));
+        if let Some(ref lang) = content.language {
+            content_context.insert("language", lang);
+        }
+        if content.comments == Some(false) {
+            content_context.remove("comments");
+        }
+        let filename = output_file
+            .clone()
+            .unwrap_or_else(|| format!("{}.html", content.slug));
+        render_html_with_shortcodes(
+            "content.html",
+            &filename,
+            &tera,
+            &content_context,
+            &output_dir,
+            &processors,
+        )?;
+    }
+
+    // Multiple files also get an index.html listing from list.html
+    if selected.len() > 1 {
+        handle_list_page(
+            &global_context,
+            "",
+            &selected,
+            &site_data,
+            &tera,
+            &output_dir,
+            "index",
+        )?;
+    }
+
+    // Theme and static assets are copied so the rendered pages are styled
+    handle_static_artifacts(&input_folder, &site_data, &output_folder, &content_folder);
+
+    let end_time = start_time.elapsed().as_secs_f64();
+    info!(
+        "Generated {} page(s) at: {}/",
+        selected.len(),
+        output_folder.display()
+    );
+    debug!("Selective render in {end_time:.2}s");
+    Ok(())
+}
+
 fn get_latest_build_info(
     build_info_path: &std::path::PathBuf,
 ) -> Result<Option<BuildInfo>, std::io::Error> {
