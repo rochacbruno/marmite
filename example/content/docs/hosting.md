@@ -127,5 +127,19 @@ Now commit and push to the main branch and wait for your blog to be published at
 
 <https://YOURUSER.github.io/REPONAME>
 
+#### Check the published colorscheme
+
+When `extra.colorscheme_toggle` is enabled, Marmite saves the visitor's choice
+in that browser. GitHub Pages projects served from the same `YOURUSER.github.io`
+host share browser storage across repository paths. If both projects use the
+colorscheme toggle, a choice made on one project can carry over to the other.
+
+To see the site's configured colorscheme, open the published URL in a fresh
+browser profile. You can keep your existing session open and use a
+[fresh cloud browser](https://cloudbrowser.tv/browser-in-browser#browser-profiles)
+for the visitor check. If you want to reset the current profile, choose
+**default** in the colorscheme menu and reload. The light or dark mode can still
+follow your browser's preference, so check the same mode when comparing screenshots.
+
 Read [Customizing Templates](./customizing-templates.html) to learn how
 to customize the look and feel of your blog.
